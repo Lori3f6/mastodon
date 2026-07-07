@@ -1,55 +1,100 @@
-echo "Setting up bird ui..."
-
+#!/bin/bash
+# Setup script for Mastodon Bird UI theme
 # ref: https://github.com/ronilaukkarinen/mastodon-bird-ui
 
-export MASTODON_VERSION_FOR_BIRD_UI="main"
+# Source shared helper functions
+. themes/utils.sh
 
-# Create a new folder for the theme
-mkdir -p mastodon_source/app/javascript/styles/mastodon-bird-ui
+echo "Setting up bird ui..."
 
-# Download the CSS file for single column layout
-wget https://raw.githubusercontent.com/ronilaukkarinen/mastodon-bird-ui/$MASTODON_VERSION_FOR_BIRD_UI/layout-single-column.css -O mastodon_source/app/javascript/styles/mastodon-bird-ui/layout-single-column.scss
+repo_folder="tmp/mastodon-bird-ui"
+mastodon_folder="mastodon_source"
+styles_dir="$mastodon_folder/app/javascript/styles"
+bird_ui_dir="$styles_dir/mastodon-bird-ui"
 
-# Download the CSS file for multiple column layout
-wget https://raw.githubusercontent.com/ronilaukkarinen/mastodon-bird-ui/$MASTODON_VERSION_FOR_BIRD_UI/layout-multiple-columns.css -O mastodon_source/app/javascript/styles/mastodon-bird-ui/layout-multiple-columns.scss
+# Clean up any existing clone and clone bird-ui repository (main branch)
+rm -rf "$repo_folder"
+if ! git clone -b main https://github.com/ronilaukkarinen/mastodon-bird-ui.git "$repo_folder"; then
+  echo "Error: Failed to clone Mastodon Bird UI!" >&2
+  exit 1
+fi
 
-# Replace theme-contrast with theme-mastodon-bird-ui-contrast for single column layout
-sed -i 's/theme-contrast/theme-mastodon-bird-ui-contrast/g' mastodon_source/app/javascript/styles/mastodon-bird-ui/layout-single-column.scss
+# Checkout specified tag 4.0.0
+if ! (cd "$repo_folder" && git checkout 4.0.0); then
+  echo "Error: Failed to checkout Bird UI tag 4.0.0!" >&2
+  exit 1
+fi
 
-# Replace theme-mastodon-light with theme-mastodon-bird-ui-light for single column layout
-sed -i 's/theme-mastodon-light/theme-mastodon-bird-ui-light/g' mastodon_source/app/javascript/styles/mastodon-bird-ui/layout-single-column.scss
+# Copy the styles over to mastodon_source
+mkdir -p "$bird_ui_dir"
+if ! cp -rv "$repo_folder"/src/* "$bird_ui_dir"/; then
+  echo "Error: Failed to copy Bird UI styles!" >&2
+  exit 1
+fi
 
-# Replace theme-contrast with theme-mastodon-bird-ui-contrast for multiple column layout
-sed -i 's/theme-contrast/theme-mastodon-bird-ui-contrast/g' mastodon_source/app/javascript/styles/mastodon-bird-ui/layout-multiple-columns.scss
+# Create entry point inside module for compatibility
+cat > "$bird_ui_dir/mastodon-bird-ui.scss" << 'EOF'
+@use "index";
+EOF
 
-# Replace theme-mastodon-light with theme-mastodon-bird-ui-light for multiple column layout
-sed -i 's/theme-mastodon-light/theme-mastodon-bird-ui-light/g' mastodon_source/app/javascript/styles/mastodon-bird-ui/layout-multiple-columns.scss
+# Create theme entry points in styles/ directory
+cat > "$styles_dir/mastodon-bird-ui-auto.scss" << 'EOF'
+@use 'application';
+@use 'mastodon-bird-ui';
+@use 'mastodon-bird-ui/variables/light-mixin' as light;
 
-# Create high contrast theme file
-echo -e "@import 'contrast/variables';\n@import 'application';\n@import 'contrast/diff';\n@import 'mastodon-bird-ui/layout-single-column.scss';\n@import 'mastodon-bird-ui/layout-multiple-columns.scss';" > mastodon_source/app/javascript/styles/mastodon-bird-ui-contrast.scss
+[data-color-scheme="light"] {
+  @include light.tokens;
+}
 
-# Create light theme file
-echo -e "@import 'mastodon-light/variables';\n@import 'application';\n@import 'mastodon-light/diff';\n@import 'mastodon-bird-ui/layout-single-column.scss';\n@import 'mastodon-bird-ui/layout-multiple-columns.scss';" > mastodon_source/app/javascript/styles/mastodon-bird-ui-light.scss
+@media (prefers-color-scheme: light) {
+  html:not([data-color-scheme]) {
+    @include light.tokens;
+  }
+}
+EOF
 
-# Create dark theme file
-echo -e "@import 'application';\n@import 'mastodon-bird-ui/layout-single-column.scss';\n@import 'mastodon-bird-ui/layout-multiple-columns.scss';" > mastodon_source/app/javascript/styles/mastodon-bird-ui-dark.scss
+cat > "$styles_dir/mastodon-bird-ui-accessible.scss" << 'EOF'
+@use 'application';
+@use 'mastodon-bird-ui';
+@use 'mastodon-bird-ui/variants/accessible';
+EOF
 
-# Add ultra accessable theme
-# ref: https://github.com/ronilaukkarinen/mastodon-bird-ui?tab=readme-ov-file#accessibility
-cp -v mastodon_source/app/javascript/styles/mastodon-bird-ui-contrast.scss mastodon_source/app/javascript/styles/mastodon-bird-ui-accessible.scss
-cat assets/mastodon-bird-ui-accessible.scss >> mastodon_source/app/javascript/styles/mastodon-bird-ui-accessible.scss
+cat > "$styles_dir/mastodon-bird-ui-accessible-plus.scss" << 'EOF'
+@use 'application';
+@use 'mastodon-bird-ui';
+@use 'mastodon-bird-ui/variants/accessible-plus';
+EOF
 
 # Write config into themes.yml
-echo "mastodon-bird-ui-dark: styles/mastodon-bird-ui-dark.scss" >> mastodon_source/config/themes.yml
-echo "mastodon-bird-ui-light: styles/mastodon-bird-ui-light.scss" >> mastodon_source/config/themes.yml
-echo "mastodon-bird-ui-contrast: styles/mastodon-bird-ui-contrast.scss" >> mastodon_source/config/themes.yml
-echo "mastodon-bird-ui-accessible: styles/mastodon-bird-ui-accessible.scss" >> mastodon_source/config/themes.yml
+THEMES_CONFIG="$mastodon_folder/config/themes.yml"
+register_theme "mastodon-bird-ui-auto" "styles/mastodon-bird-ui-auto.scss" "$THEMES_CONFIG"
+register_theme "mastodon-bird-ui-accessible" "styles/mastodon-bird-ui-accessible.scss" "$THEMES_CONFIG"
+register_theme "mastodon-bird-ui-accessible-plus" "styles/mastodon-bird-ui-accessible-plus.scss" "$THEMES_CONFIG"
 
-# Add i18n 
-# ref: https://github.com/wxwmoe/mastodon
-sed -i '/mastodon-light/a\    mastodon-bird-ui-dark: Mastodon Bird UI (Dark)\n    mastodon-bird-ui-contrast: Mastodon Bird UI (High contrast)\n    mastodon-bird-ui-light: Mastodon Bird UI (Light)\n    mastodon-bird-ui-accessible: Mastodon Bird UI (Accessible)' mastodon_source/config/locales/en.yml 
-sed -i '/mastodon-light/a\    mastodon-bird-ui-dark: Mastodon Bird UI（暗色）\n    mastodon-bird-ui-contrast: Mastodon Bird UI（高对比度）\n    mastodon-bird-ui-light: Mastodon Bird UI（亮色）\n    mastodon-bird-ui-accessible: Mastodon Bird UI（无障碍）' mastodon_source/config/locales/zh-CN.yml 
-sed -i '/mastodon-light/a\    mastodon-bird-ui-dark: Mastodon Bird UI（深色）\n    mastodon-bird-ui-contrast: Mastodon Bird UI（高對比）\n    mastodon-bird-ui-light: Mastodon Bird UI（亮色）\n    mastodon-bird-ui-accessible: Mastodon Bird UI（無障礙）' mastodon_source/config/locales/zh-TW.yml 
-sed -i '/mastodon-light/a\    mastodon-bird-ui-dark: Mastodon Bird UI（深色）\n    mastodon-bird-ui-contrast: Mastodon Bird UI（高對比）\n    mastodon-bird-ui-light: Mastodon Bird UI（亮色）\n    mastodon-bird-ui-accessible: Mastodon Bird UI（無障礙）' mastodon_source/config/locales/zh-HK.yml 
-sed -i '/mastodon-light/a\    mastodon-bird-ui-dark: Mastodon Bird UI (ダーク)\n    mastodon-bird-ui-contrast: Mastodon Bird UI (ハイコントラスト)\n    mastodon-bird-ui-light: Mastodon Bird UI (ライト)\n    mastodon-bird-ui-accessible: Mastodon Bird UI (アクセシブル)' mastodon_source/config/locales/ja.yml 
+# Add i18n locales
+LOCALES_DIR="$mastodon_folder/config/locales"
 
+add_locale_translation "$LOCALES_DIR/en.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI
+    mastodon-bird-ui-accessible: Mastodon Bird UI (Accessible)
+    mastodon-bird-ui-accessible-plus: Mastodon Bird UI (Accessible Plus)"
+
+add_locale_translation "$LOCALES_DIR/fi.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI
+    mastodon-bird-ui-accessible: Mastodon Bird UI (saavutettava)
+    mastodon-bird-ui-accessible-plus: Mastodon Bird UI (saavutettava Plus)"
+
+add_locale_translation "$LOCALES_DIR/zh-CN.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI
+    mastodon-bird-ui-accessible: Mastodon Bird UI（无障碍）
+    mastodon-bird-ui-accessible-plus: Mastodon Bird UI（无障碍强化版）"
+
+add_locale_translation "$LOCALES_DIR/zh-TW.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI
+    mastodon-bird-ui-accessible: Mastodon Bird UI（無障礙）
+    mastodon-bird-ui-accessible-plus: Mastodon Bird UI（無障礙強化版）"
+
+add_locale_translation "$LOCALES_DIR/zh-HK.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI
+    mastodon-bird-ui-accessible: Mastodon Bird UI（無障礙）
+    mastodon-bird-ui-accessible-plus: Mastodon Bird UI（無障礙強化版）"
+
+add_locale_translation "$LOCALES_DIR/ja.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI
+    mastodon-bird-ui-accessible: Mastodon Bird UI (アクセシブル)
+    mastodon-bird-ui-accessible-plus: Mastodon Bird UI (アクセシブル プラス)"

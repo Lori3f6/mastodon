@@ -1,22 +1,73 @@
-echo "Setting up tanderine ui..."
+#!/bin/bash
+# Setup script for Tangerine UI theme
+# ref: https://github.com/nileane/TangerineUI-for-Mastodon
+# TangerineUI-for-Mastodon Announced EOL so switched to it's fork
+# new ref: https://github.com/mattbirchler/Tangerine-Neue-for-Mastodon
 
-repo_folder=tmp/tangerine-ui
-mastodon_folder=mastodon_source
+# Source shared helper functions
+. themes/utils.sh
 
-git clone -b v2.3 --single-branch --depth=1 https://github.com/nileane/TangerineUI-for-Mastodon.git $repo_folder
+echo "Setting up tangerine ui..."
 
-cp -rv $repo_folder/mastodon/app/javascript/styles/* $mastodon_folder/app/javascript/styles
+repo_folder="tmp/tangerine-ui"
+mastodon_folder="mastodon_source"
 
-echo "tangerineui: styles/tangerineui.scss" >> $mastodon_folder/config/themes.yml
-echo "tangerineui-purple: styles/tangerineui-purple.scss" >> $mastodon_folder/config/themes.yml
-echo "tangerineui-cherry: styles/tangerineui-cherry.scss" >> $mastodon_folder/config/themes.yml
-echo "tangerineui-lagoon: styles/tangerineui-lagoon.scss" >> $mastodon_folder/config/themes.yml
+# Clean up any existing clone and re-clone tangerine ui (main branch)
+rm -rf "$repo_folder"
+if ! git clone -b main https://github.com/mattbirchler/Tangerine-Neue-for-Mastodon.git "$repo_folder"; then
+  echo "Error: Failed to clone Tangerine UI!" >&2
+  exit 1
+fi
 
-sed -i '/mastodon-light/a\    tangerineui: Tangerine UI\n    tangerineui-purple: Tangerine UI (Purple)\n    tangerineui-cherry: Tangerine UI (Cherry)\n    tangerineui-lagoon: Tangerine UI (Lagoon)' $mastodon_folder/config/locales/en.yml
-sed -i '/mastodon-light/a\    tangerineui: Tangerine UI\n    tangerineui-purple: Tangerine UI（紫）\n    tangerineui-cherry: Tangerine UI（樱）\n    tangerineui-lagoon: Tangerine UI（礁湖）' $mastodon_folder/config/locales/zh-CN.yml
-sed -i '/mastodon-light/a\    tangerineui: Tangerine UI\n    tangerineui-purple: Tangerine UI（紫）\n    tangerineui-cherry: Tangerine UI（櫻）\n    tangerineui-lagoon: Tangerine UI（礁湖）' $mastodon_folder/config/locales/zh-TW.yml
-sed -i '/mastodon-light/a\    tangerineui: Tangerine UI\n    tangerineui-purple: Tangerine UI（紫）\n    tangerineui-cherry: Tangerine UI（櫻）\n    tangerineui-lagoon: Tangerine UI（礁湖）' $mastodon_folder/config/locales/zh-HK.yml
-sed -i '/mastodon-light/a\    tangerineui: Tangerine UI\n    tangerineui-purple: Tangerine UI (パープル)\n    tangerineui-cherry: Tangerine UI (チェリー)\n    tangerineui-lagoon: Tangerine UI (ラグーン)' $mastodon_folder/config/locales/ja.yml
+# Checkout specified tag 2.6.4
+if ! (cd "$repo_folder" && git checkout 2.6.4); then
+  echo "Error: Failed to checkout Tangerine UI tag 2.6.4!" >&2
+  exit 1
+fi
 
+# Copy the styles over
+if ! cp -rv "$repo_folder"/mastodon/app/javascript/styles/* "$mastodon_folder"/app/javascript/styles; then
+  echo "Error: Failed to copy Tangerine UI styles!" >&2
+  exit 1
+fi
 
+# Write config into themes.yml
+THEMES_CONFIG="$mastodon_folder/config/themes.yml"
+register_theme "tangerineui" "styles/tangerineui.scss" "$THEMES_CONFIG"
+register_theme "tangerineui-purple" "styles/tangerineui-purple.scss" "$THEMES_CONFIG"
+register_theme "tangerineui-cherry" "styles/tangerineui-cherry.scss" "$THEMES_CONFIG"
+register_theme "tangerineui-lagoon" "styles/tangerineui-lagoon.scss" "$THEMES_CONFIG"
+register_theme "tangerineui-granite" "styles/tangerineui-granite.scss" "$THEMES_CONFIG"
 
+# Add i18n locales
+LOCALES_DIR="$mastodon_folder/config/locales"
+
+add_locale_translation "$LOCALES_DIR/en.yml" "tangerineui" "    tangerineui: Tangerine UI
+    tangerineui-purple: Tangerine UI (Purple)
+    tangerineui-cherry: Tangerine UI (Cherry)
+    tangerineui-lagoon: Tangerine UI (Lagoon)
+    tangerineui-granite: Tangerine UI (Granite)"
+
+add_locale_translation "$LOCALES_DIR/zh-CN.yml" "tangerineui" "    tangerineui: Tangerine UI
+    tangerineui-purple: Tangerine UI（紫）
+    tangerineui-cherry: Tangerine UI（樱）
+    tangerineui-lagoon: Tangerine UI（礁湖）
+    tangerineui-granite: Tangerine UI（岩灰）"
+
+add_locale_translation "$LOCALES_DIR/zh-TW.yml" "tangerineui" "    tangerineui: Tangerine UI
+    tangerineui-purple: Tangerine UI（紫）
+    tangerineui-cherry: Tangerine UI（櫻）
+    tangerineui-lagoon: Tangerine UI（礁湖）
+    tangerineui-granite: Tangerine UI（岩灰）"
+
+add_locale_translation "$LOCALES_DIR/zh-HK.yml" "tangerineui" "    tangerineui: Tangerine UI
+    tangerineui-purple: Tangerine UI（紫）
+    tangerineui-cherry: Tangerine UI（櫻）
+    tangerineui-lagoon: Tangerine UI（礁湖）
+    tangerineui-granite: Tangerine UI（岩灰）"
+
+add_locale_translation "$LOCALES_DIR/ja.yml" "tangerineui" "    tangerineui: Tangerine UI
+    tangerineui-purple: Tangerine UI (パープル)
+    tangerineui-cherry: Tangerine UI (チェリー)
+    tangerineui-lagoon: Tangerine UI (ラグーン)
+    tangerineui-granite: Tangerine UI (グラナイト)"
