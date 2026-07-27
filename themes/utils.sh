@@ -1,4 +1,10 @@
+#!/usr/bin/env bash
+
 # Shared utility functions for theme setup scripts
+
+THEMES_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+PROJECT_ROOT="$(CDPATH= cd -- "$THEMES_DIR/.." && pwd)"
+. "$PROJECT_ROOT/build-config.sh"
 
 # Download a file and verify it's not empty
 # Usage: download_file <url> <dest_path>

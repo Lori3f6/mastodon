@@ -2,13 +2,14 @@
 # Setup script for Mastodon Bird UI theme
 # ref: https://github.com/ronilaukkarinen/mastodon-bird-ui
 
-# Source shared helper functions
-. themes/utils.sh
+# Source shared helper functions and shared build configuration
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "$SCRIPT_DIR/utils.sh"
 
 echo "Setting up bird ui..."
 
-repo_folder="tmp/mastodon-bird-ui"
-mastodon_folder="mastodon_source"
+repo_folder="$PROJECT_ROOT/tmp/mastodon-bird-ui"
+mastodon_folder="$PROJECT_ROOT/mastodon_source"
 styles_dir="$mastodon_folder/app/javascript/styles"
 bird_ui_dir="$styles_dir/mastodon-bird-ui"
 
@@ -19,9 +20,9 @@ if ! git clone -b main https://github.com/ronilaukkarinen/mastodon-bird-ui.git "
   exit 1
 fi
 
-# Checkout specified tag 4.0.0
-if ! (cd "$repo_folder" && git checkout 4.0.0); then
-  echo "Error: Failed to checkout Bird UI tag 4.0.0!" >&2
+# Checkout the configured tag
+if ! (cd "$repo_folder" && git checkout "$BIRD_UI_VERSION"); then
+  echo "Error: Failed to checkout Bird UI tag $BIRD_UI_VERSION!" >&2
   exit 1
 fi
 

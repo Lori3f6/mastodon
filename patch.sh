@@ -1,3 +1,12 @@
+#!/usr/bin/env bash
+
+set -e
+
+PROJECT_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "$PROJECT_ROOT/build-config.sh"
+
+MASTODON_FOLDER="$PROJECT_ROOT/mastodon_source"
+
 # Helper function to perform safe replacement
 # Usage: safe_replace <search> <replace> <file>
 safe_replace() {
@@ -44,8 +53,8 @@ safe_replace() {
 }
 
 # ref: https://github.com/wxwmoe/mastodon
-# content length limit 500 -> 2500:
-safe_replace "MAX_CHARS = 500" "MAX_CHARS = 2600" "mastodon_source/app/validators/status_length_validator.rb"
+# content length limit 500 -> 2600:
+safe_replace "MAX_CHARS = 500" "MAX_CHARS = 2600" "$MASTODON_FOLDER/app/validators/status_length_validator.rb"
 
 # Frontend character check will read the value defined in mastodon/app/serializers/rest/instance_serializer.rb
 # which will read value from validators (for example status_length_validator) 
@@ -65,20 +74,21 @@ safe_replace "MAX_CHARS = 500" "MAX_CHARS = 2600" "mastodon_source/app/validator
 # ref: https://github.com/mastodon/mastodon/commit/9bda93374093c738f1007922b2e8df58043c718f (#23726)
 
 # Edit 2024/12/15: we may still need to increase the limitation for image uploading
-safe_replace "IMAGE_LIMIT = 16" "IMAGE_LIMIT = 48" "mastodon_source/app/models/media_attachment.rb"
+safe_replace "IMAGE_LIMIT = 16" "IMAGE_LIMIT = 48" "$MASTODON_FOLDER/app/models/media_attachment.rb"
 
 # Poll options limit 4 -> 8:
 # the same as the max chars:
 # ref: https://github.com/mastodon/mastodon/pull/29490
 # sed -i "s|options.size >= 4|options.size >= 8|" mastodon_source/app/javascript/mastodon/features/compose/components/poll_form.jsx
 
-safe_replace "MAX_OPTIONS      = 4" "MAX_OPTIONS      = 8" "mastodon_source/app/validators/poll_options_validator.rb"
+safe_replace "MAX_OPTIONS      = 4" "MAX_OPTIONS      = 8" "$MASTODON_FOLDER/app/validators/poll_options_validator.rb"
 
 # Dockerfile adjustments
-safe_replace 'ARG MASTODON_VERSION_METADATA=""' 'ARG MASTODON_VERSION_METADATA="yai"
-ENV GITHUB_REPOSITORY="lori3f6/mastodon"' "mastodon_source/Dockerfile"
+dockerfile_metadata="ARG MASTODON_VERSION_METADATA=\"${CUSTOM_BUILD_METADATA}\"
+ENV GITHUB_REPOSITORY=\"${DOCKER_IMAGE_REPOSITORY}\""
+safe_replace 'ARG MASTODON_VERSION_METADATA=""' "$dockerfile_metadata" "$MASTODON_FOLDER/Dockerfile"
 
 # Apply themes
-for f in themes/*.sh; do
-  bash "$f" 
+for f in "$PROJECT_ROOT"/themes/*.sh; do
+  bash "$f"
 done

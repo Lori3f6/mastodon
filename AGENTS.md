@@ -7,14 +7,15 @@ This document is designed for AI code agents (like future developer assistants) 
 ## 1. Project Overview & Architecture
 
 This repository manages a patching and customization pipeline for building custom Mastodon Docker images.
-*   **Target Mastodon Version**: `v4.6.3`
-*   **Custom Build Metadata suffix**: `yai`
-*   **Docker Registry Repo**: `lori3f6/mastodon`
+*   **Target Mastodon Version**: configured in `build-config.sh`
+*   **Custom Build Metadata suffix**: configured in `build-config.sh`
+*   **Docker Registry Repo**: configured in `build-config.sh`
 
 ### File Map
 *   **setup.sh** (project root): Entrance script. Performs clean-room setup (deletes previous outputs/clones, prepares `tmp/`), clones official Mastodon repository at the specified branch/tag, and delegates to `patch.sh`.
 *   **patch.sh** (project root): Controls core parameter modifications and executes theme hooks in `themes/`.
-*   **themes/utils.sh**: Central utility script housing robust POSIX helper functions (safe replacement, idempotent theme registration, and smart locale injection).
+*   **build-config.sh** (project root): Single source of truth for Mastodon, theme, image, and build metadata versions.
+*   **themes/utils.sh**: Central utility script housing portable shell helper functions (safe replacement, idempotent theme registration, and smart locale injection).
 *   **themes/bird-ui.sh**: Integrates Mastodon Bird UI theme (with variants: Auto, Accessible, Accessible Plus).
 *   **themes/tangerine-ui.sh**: Integrates Tangerine Neue theme (with variants: Default, Purple, Cherry, Lagoon, Granite/岩灰).
 
@@ -55,7 +56,7 @@ When upgrading Mastodon versions, verify that these specific constants and lines
 | **Max Post Character Limit** | `app/validators/status_length_validator.rb` | `MAX_CHARS = 500` | `MAX_CHARS = 2600` |
 | **Max Upload Image Limit** | `app/models/media_attachment.rb` | `IMAGE_LIMIT = 16` | `IMAGE_LIMIT = 48` |
 | **Max Poll Options Limit** | `app/validators/poll_options_validator.rb` | `MAX_OPTIONS      = 4` | `MAX_OPTIONS      = 8` |
-| **Version metadata** | `Dockerfile` | `ARG MASTODON_VERSION_METADATA=""` | `ARG MASTODON_VERSION_METADATA="yai"\nENV GITHUB_REPOSITORY="lori3f6/mastodon"` |
+| **Version metadata** | `Dockerfile` | `ARG MASTODON_VERSION_METADATA=""` | Generated from `CUSTOM_BUILD_METADATA` and `DOCKER_IMAGE_REPOSITORY` in `build-config.sh` |
 
 ---
 

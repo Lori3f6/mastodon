@@ -1,6 +1,6 @@
 # Mastodon 自定义服务端构建与补丁项目
 
-本项目基于 **Mastodon v4.6.3**，用于编译和构建包含参数调优与现代化主题的自定义 Mastodon Docker 镜像（面向 [melon.blue](https://melon.blue) 部署）。
+本项目基于 `build-config.sh` 中配置的 Mastodon 版本，用于编译和构建包含参数调优与现代化主题的自定义 Mastodon Docker 镜像（面向 [melon.blue](https://melon.blue) 部署）。
 
 Docker、Nginx、Postgres 等服务配置文件已归档至 [service-configs](https://github.com/Lori3f6/service-configs)。
 
@@ -19,11 +19,14 @@ patch 完成后，进入生成的源码目录并编译：
 ```bash
 cd mastodon_source
 
+# 读取统一版本配置
+. ../build-config.sh
+
 # 编译主服务镜像
-docker build --tag tootsuite/mastodon:v4.6.3-yai .
+docker build --tag "${DOCKER_IMAGE_REPOSITORY}:${BUILD_IMAGE_TAG}" .
 
 # 编译 Streaming 服务镜像
-docker build --tag tootsuite/mastodon-streaming:v4.6.3-yai -f ./streaming/Dockerfile .
+docker build --tag "${DOCKER_STREAMING_IMAGE_REPOSITORY}:${BUILD_IMAGE_TAG}" -f ./streaming/Dockerfile .
 ```
 
 ## 当前修改如下

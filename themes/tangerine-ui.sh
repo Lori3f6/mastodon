@@ -4,13 +4,14 @@
 # TangerineUI-for-Mastodon Announced EOL so switched to it's fork
 # new ref: https://github.com/mattbirchler/Tangerine-Neue-for-Mastodon
 
-# Source shared helper functions
-. themes/utils.sh
+# Source shared helper functions and shared build configuration
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "$SCRIPT_DIR/utils.sh"
 
 echo "Setting up tangerine ui..."
 
-repo_folder="tmp/tangerine-ui"
-mastodon_folder="mastodon_source"
+repo_folder="$PROJECT_ROOT/tmp/tangerine-ui"
+mastodon_folder="$PROJECT_ROOT/mastodon_source"
 
 # Clean up any existing clone and re-clone tangerine ui (main branch)
 rm -rf "$repo_folder"
@@ -19,9 +20,9 @@ if ! git clone -b main https://github.com/mattbirchler/Tangerine-Neue-for-Mastod
   exit 1
 fi
 
-# Checkout specified tag 2.6.4
-if ! (cd "$repo_folder" && git checkout 2.6.4); then
-  echo "Error: Failed to checkout Tangerine UI tag 2.6.4!" >&2
+# Checkout the configured tag
+if ! (cd "$repo_folder" && git checkout "$TANGERINE_UI_VERSION"); then
+  echo "Error: Failed to checkout Tangerine UI tag $TANGERINE_UI_VERSION!" >&2
   exit 1
 fi
 
@@ -47,6 +48,12 @@ add_locale_translation "$LOCALES_DIR/en.yml" "tangerineui" "    tangerineui: Tan
     tangerineui-cherry: Tangerine UI (Cherry)
     tangerineui-lagoon: Tangerine UI (Lagoon)
     tangerineui-granite: Tangerine UI (Granite)"
+
+add_locale_translation "$LOCALES_DIR/fi.yml" "tangerineui" "    tangerineui: Tangerine UI
+    tangerineui-purple: Tangerine UI (violetti)
+    tangerineui-cherry: Tangerine UI (kirsikka)
+    tangerineui-lagoon: Tangerine UI (laguuni)
+    tangerineui-granite: Tangerine UI (graniitti)"
 
 add_locale_translation "$LOCALES_DIR/zh-CN.yml" "tangerineui" "    tangerineui: Tangerine UI
     tangerineui-purple: Tangerine UI（紫）
