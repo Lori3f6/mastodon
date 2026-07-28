@@ -1,44 +1,43 @@
 #!/bin/bash
-# Setup script for Mastodon Bird UI theme
-# ref: https://github.com/ronilaukkarinen/mastodon-bird-ui
+# Integrate Mastodon Bird UI.
+# Source: https://github.com/ronilaukkarinen/mastodon-bird-ui
 
-# Source shared helper functions and shared build configuration
+# Load shared functions and build configuration.
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 . "$SCRIPT_DIR/utils.sh"
 
-echo "Setting up bird ui..."
+echo "Integrating Bird UI..."
 
 repo_folder="$PROJECT_ROOT/tmp/mastodon-bird-ui"
 mastodon_folder="$PROJECT_ROOT/mastodon_source"
 styles_dir="$mastodon_folder/app/javascript/styles"
 bird_ui_dir="$styles_dir/mastodon-bird-ui"
 
-# Clean up any existing clone and clone bird-ui repository (main branch)
+# Fetch the repository before checking out the configured tag.
 rm -rf "$repo_folder"
 if ! git clone -b main https://github.com/ronilaukkarinen/mastodon-bird-ui.git "$repo_folder"; then
   echo "Error: Failed to clone Mastodon Bird UI!" >&2
   exit 1
 fi
 
-# Checkout the configured tag
 if ! (cd "$repo_folder" && git checkout "$BIRD_UI_VERSION"); then
-  echo "Error: Failed to checkout Bird UI tag $BIRD_UI_VERSION!" >&2
+  echo "Error: Failed to select Bird UI tag $BIRD_UI_VERSION!" >&2
   exit 1
 fi
 
-# Copy the styles over to mastodon_source
+# Copy the styles into the Mastodon source tree.
 mkdir -p "$bird_ui_dir"
 if ! cp -rv "$repo_folder"/src/* "$bird_ui_dir"/; then
   echo "Error: Failed to copy Bird UI styles!" >&2
   exit 1
 fi
 
-# Create entry point inside module for compatibility
+# Create the module entry point expected by the theme imports.
 cat > "$bird_ui_dir/mastodon-bird-ui.scss" << 'EOF'
 @use "index";
 EOF
 
-# Create theme entry points in styles/ directory
+# Create the three theme entry points.
 cat > "$styles_dir/mastodon-bird-ui-auto.scss" << 'EOF'
 @use 'application';
 @use 'mastodon-bird-ui';
@@ -67,13 +66,13 @@ cat > "$styles_dir/mastodon-bird-ui-accessible-plus.scss" << 'EOF'
 @use 'mastodon-bird-ui/variants/accessible-plus';
 EOF
 
-# Write config into themes.yml
+# Register the theme entry points.
 THEMES_CONFIG="$mastodon_folder/config/themes.yml"
 register_theme "mastodon-bird-ui-auto" "styles/mastodon-bird-ui-auto.scss" "$THEMES_CONFIG"
 register_theme "mastodon-bird-ui-accessible" "styles/mastodon-bird-ui-accessible.scss" "$THEMES_CONFIG"
 register_theme "mastodon-bird-ui-accessible-plus" "styles/mastodon-bird-ui-accessible-plus.scss" "$THEMES_CONFIG"
 
-# Add i18n locales
+# Add localized theme names.
 LOCALES_DIR="$mastodon_folder/config/locales"
 
 add_locale_translation "$LOCALES_DIR/en.yml" "mastodon-bird-ui-auto" "    mastodon-bird-ui-auto: Mastodon Bird UI

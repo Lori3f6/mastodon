@@ -1,100 +1,149 @@
-# 版本升级备忘录
+# 版本更新指南
 
-本文记录本项目升级 Mastodon 及主题版本时需要同步检查的内容。当前项目的源码目录和临时目录由脚本动态生成，不属于 Git 跟踪文件；版本升级只应修改 `build-config.sh` 和必要的补丁锚点，不应直接修改 `mastodon_source/` 中生成的文件。
+本文用于更新 Mastodon 源码、主题版本和 Docker 镜像。版本配置集中在 `build-config.sh`，生成的 `mastodon_source/` 和 `tmp/` 不纳入版本控制。
 
-## 当前版本信息
+## 更新前确认
 
-版本的唯一来源是 `build-config.sh`，升级前应先查看该文件：
+- [ ] 确定要更新的 Mastodon tag。
+- [ ] 确定是否同时更新 Bird UI 或 Tangerine Neue。
+- [ ] 阅读目标 Mastodon 版本的发布说明，确认 Ruby、Node.js、数据库、Redis 和 Docker 构建要求没有变化。
+- [ ] 检查工作区状态，确认没有需要保留的脚本或配置修改。
 
-| 项目 | 当前实际或脚本值 | 所在位置 | 说明 |
+```bash
+git status --short
+sed -n '1,160p' build-config.sh
+```
+
+## 修改版本配置
+
+只在 `build-config.sh` 修改版本变量：
+
+| 变量 | 用途 |
+|---|---|
+| `MASTODON_VERSION` | Mastodon 版本号。 `MASTODON_TAG` 会由它生成。 |
+| `BIRD_UI_VERSION` | Bird UI 使用的 tag。 |
+| `TANGERINE_UI_VERSION` | Tangerine Neue 使用的 tag。 |
+| `CUSTOM_BUILD_METADATA` | 写入 Dockerfile 的自定义版本后缀。 |
+| `DOCKER_IMAGE_REPOSITORY` | 主服务镜像仓库。 |
+| `DOCKER_STREAMING_IMAGE_REPOSITORY` | Streaming 镜像仓库。 |
+
+`BUILD_IMAGE_TAG` 由 Mastodon tag 和自定义后缀生成，不要在其他文件重复填写镜像 tag。配置文件必须保持为可由 Bash source 的变量赋值文件，不要加入 JSON、YAML 或外部运行时依赖。
+
+如果只更新 Mastodon，就不要修改主题版本。只有确认主题与目标 Mastodon 版本兼容时，才更新主题变量。
+
+## 重新生成源码
+
+在项目根目录运行：
+
+```bash
+bash ./setup.sh
+```
+
+脚本会按配置执行以下操作：
+
+1. 删除并重新创建 `mastodon_source/` 和 `tmp/`。
+2. 克隆 `MASTODON_TAG` 对应的 Mastodon 源码。
+3. 应用 `patch.sh` 中的后端补丁和 Dockerfile 补丁。
+4. 下载指定版本的主题，注册主题入口并注入本地化名称。
+
+不要直接修改生成的源码。若上游文件结构发生变化，应修改补丁脚本中的锚点，再重新运行 `setup.sh`。
+
+## 检查 Mastodon 补丁锚点
+
+`patch.sh` 使用 `safe_replace` 做字面量替换。每次 Mastodon 升级后，都要确认以下搜索字符串仍存在；如果上游已经调整了写法，应根据目标版本源码更新搜索字符串和对应文件路径。
+
+| 目的 | 文件 | 原始锚点 | 目标值 |
 |---|---|---|---|
-| Mastodon 源码 | `MASTODON_TAG` | `build-config.sh` | `setup.sh` 使用该 tag 克隆源码 |
-| 镜像标签 | `BUILD_IMAGE_TAG` | `build-config.sh` | 由 Mastodon tag 和构建后缀组合 |
-| 自定义构建后缀 | `CUSTOM_BUILD_METADATA` | `build-config.sh` | 写入生成的 Dockerfile |
-| Bird UI | `BIRD_UI_VERSION` | `build-config.sh` | 主题固定版本，不随 Mastodon 自动变化 |
-| Tangerine Neue | `TANGERINE_UI_VERSION` | `build-config.sh` | 主题固定版本，不随 Mastodon 自动变化 |
-| Docker 仓库 | `DOCKER_IMAGE_REPOSITORY` | `build-config.sh` | 写入生成的 Dockerfile |
+| 帖子长度 | `app/validators/status_length_validator.rb` | `MAX_CHARS = 500` | `MAX_CHARS = 2600` |
+| 图片上传大小 | `app/models/media_attachment.rb` | `IMAGE_LIMIT = 16` | `IMAGE_LIMIT = 48` |
+| 投票选项数量 | `app/validators/poll_options_validator.rb` | `MAX_OPTIONS      = 4` | `MAX_OPTIONS      = 8` |
+| Docker 构建元数据 | `Dockerfile` | `ARG MASTODON_VERSION_METADATA=""` | `CUSTOM_BUILD_METADATA` 和 `DOCKER_IMAGE_REPOSITORY` 生成的内容 |
 
-## 目前升级时需要修改的位置
+不要使用原始 `sed -i`。替换必须使用项目已有的 `safe_replace`，以便在锚点失效时终止构建。
 
-### 只升级 Mastodon
+## 检查主题集成
 
-1. 修改 `build-config.sh` 中的 `MASTODON_VERSION`；`MASTODON_TAG` 和 `BUILD_IMAGE_TAG` 会自动更新。
-2. 执行 `setup.sh`，让脚本重新生成 `mastodon_source/`。
-3. 检查 `patch.sh` 中的所有补丁目标。上游变更后，以下内容可能发生变化：
-   - `MAX_CHARS = 500`
-   - `IMAGE_LIMIT = 16`
-   - `MAX_OPTIONS      = 4`
-   - `ARG MASTODON_VERSION_METADATA=""`
-4. 检查主题脚本生成的入口文件、`config/themes.yml` 和六个语言文件。
-5. 确认生成的源码中补丁值为 2600 字符、48 MB、8 个投票选项，并确认 Dockerfile 中包含自定义元数据。
+### Bird UI
 
-### 同时升级主题
+- [ ] 主题源码已检出 `BIRD_UI_VERSION` 指定的 tag。
+- [ ] `app/javascript/styles/mastodon-bird-ui/` 已包含主题文件。
+- [ ] 以下入口文件存在：
+  - `mastodon-bird-ui-auto.scss`
+  - `mastodon-bird-ui-accessible.scss`
+  - `mastodon-bird-ui-accessible-plus.scss`
+- [ ] `config/themes.yml` 包含三个主题 key，且每个 key 只出现一次。
 
-Mastodon 版本和主题版本是相互独立的。只有确实要升级主题时，才修改：
+### Tangerine Neue
 
-- `build-config.sh` 中的 `BIRD_UI_VERSION` 或 `TANGERINE_UI_VERSION`；
-- 必要时重新检查主题上游的目录结构、入口 SCSS 文件和主题名称。
+- [ ] 主题源码已检出 `TANGERINE_UI_VERSION` 指定的 tag。
+- [ ] 以下五个主题 key 已注册，且每个 key 只出现一次：
+  - `tangerineui`
+  - `tangerineui-purple`
+  - `tangerineui-cherry`
+  - `tangerineui-lagoon`
+  - `tangerineui-granite`
+- [ ] 对应的 SCSS 入口文件存在。
 
-## 推荐的集中配置方案
+### 本地化
 
-`build-config.sh` 是只包含 shell 变量的配置文件，实际内容以该文件为准：
+以下文件必须包含所有已注册主题的名称：
 
-```sh
-# 版本字段集中定义在 build-config.sh 中，不要在其他文件复制具体值。
+- [ ] `config/locales/en.yml`
+- [ ] `config/locales/fi.yml`
+- [ ] `config/locales/zh-CN.yml`
+- [ ] `config/locales/zh-TW.yml`
+- [ ] `config/locales/zh-HK.yml`
+- [ ] `config/locales/ja.yml`
+
+新增本地化内容必须使用 `add_locale_translation`。检查 Tangerine Granite 的名称：中文为“岩灰”，日文为“グラナイト”。
+
+## 构建前验证
+
+在项目根目录运行：
+
+```bash
+bash -n build-config.sh setup.sh patch.sh themes/*.sh
+git diff --check
+```
+
+确认补丁结果：
+
+```bash
+grep -F 'MAX_CHARS = 2600' mastodon_source/app/validators/status_length_validator.rb
+grep -F 'IMAGE_LIMIT = 48' mastodon_source/app/models/media_attachment.rb
+grep -F 'MAX_OPTIONS      = 8' mastodon_source/app/validators/poll_options_validator.rb
+```
+
+确认 Dockerfile 中包含配置生成的元数据和镜像仓库：
+
+```bash
 . ./build-config.sh
+grep -F "ARG MASTODON_VERSION_METADATA=\"${CUSTOM_BUILD_METADATA}\"" mastodon_source/Dockerfile
+grep -F "ENV GITHUB_REPOSITORY=\"${DOCKER_IMAGE_REPOSITORY}\"" mastodon_source/Dockerfile
 ```
 
-之后只在这个文件修改版本：
+## 构建和发布检查表
 
-- `setup.sh` source 该文件，并使用 `${MASTODON_TAG}` 克隆源码；
-- `patch.sh` 使用 `${CUSTOM_BUILD_METADATA}` 和 `${DOCKER_IMAGE_REPOSITORY}` 生成 Dockerfile 补丁；
-- 两个主题脚本分别使用 `${BIRD_UI_VERSION}` 和 `${TANGERINE_UI_VERSION}` checkout；
-- `readme.md` 的构建命令改为先 source 配置，再用变量生成镜像标签；
-- `AGENTS.md` 改为说明“版本以 `build-config.sh` 为准”，避免再次维护固定版本号。
+- [ ] `bash ./setup.sh` 成功完成。
+- [ ] Mastodon 的三个限制补丁均已应用。
+- [ ] Dockerfile 的版本元数据和镜像仓库正确。
+- [ ] `config/themes.yml` 中没有重复主题注册。
+- [ ] 八个主题名称在六个语言文件中均已注入。
+- [ ] 主题入口文件和依赖文件均存在。
+- [ ] Bash 语法检查通过。
+- [ ] `git diff --check` 通过。
+- [ ] 主服务镜像构建成功。
+- [ ] Streaming 镜像构建成功。
+- [ ] 使用 `build-config.sh` 中生成的 tag 检查两个镜像。
+- [ ] 发布前保留构建日志和最终配置变更记录。
 
-集中配置文件必须保持为 shell 可 source 的纯配置文件，不要放入 JSON、YAML 或需要 Node.js、Python、Ruby 解析的格式，以符合本项目的零外部运行时依赖要求。
+镜像构建命令如下：
 
-## 需要配套的脚本调整
-
-集中配置不能只新增变量，还需要统一脚本的加载方式：
-
-1. 每个脚本使用稳定的项目根目录路径加载 `build-config.sh`，避免从其他工作目录执行时找不到配置。
-2. `patch.sh` 使用 Bash 执行，以支持其中的 `local` 语法。
-3. `safe_replace` 的搜索字符串仍保留在 `patch.sh` 中，因为它们是针对上游源码结构的补丁锚点，不属于版本配置。
-4. 主题版本升级后仍需重新执行主题脚本；不能因为版本集中管理，就假设主题资源与旧版本兼容。
-
-## 推荐的升级流程
-
-```text
-确定目标版本
-    ↓
-只修改 build-config.sh
-    ↓
-重新克隆 Mastodon 源码
-    ↓
-检查 safe_replace 的上游锚点
-    ↓
-执行主题集成与本地化注入
-    ↓
-检查生成文件、版本元数据和镜像标签
-    ↓
-执行语法检查、差异检查和实际 Docker 构建
+```bash
+cd mastodon_source
+. ../build-config.sh
+docker build --tag "${DOCKER_IMAGE_REPOSITORY}:${BUILD_IMAGE_TAG}" .
+docker build --tag "${DOCKER_STREAMING_IMAGE_REPOSITORY}:${BUILD_IMAGE_TAG}" -f ./streaming/Dockerfile .
 ```
 
-## 升级完成检查表
-
-- [x] `build-config.sh` 中的 Mastodon 版本、主题版本和构建后缀已确认。
-- [x] `setup.sh` 使用配置中的 Mastodon tag，并成功完成源码及主题下载。
-- [x] `patch.sh` 的三个限制补丁均成功执行。
-- [x] 生成的 Dockerfile 包含 `CUSTOM_BUILD_METADATA` 对应的值和仓库地址。
-- [x] `config/themes.yml` 中的主题入口没有重复注册。
-- [x] `en`、`fi`、`zh-CN`、`zh-TW`、`zh-HK`、`ja` 六个语言文件包含所有主题名称。
-- [x] Tangerine Granite 在已注入的中文语言中为“岩灰”，日文为“グラナイト”。
-- [x] `bash -n` 和 `git diff --check` 通过。
-- [ ] Docker 镜像构建尚未执行。
-- [x] `readme.md`、`AGENTS.md` 与配置文件中的版本说明改为引用统一配置。
-
-## 结论
-
-集中配置已经实施，能够消除当前最容易遗漏的 Mastodon 版本、镜像标签和主题 tag 不一致问题。本次 setup 和六种语言的主题注入均已成功完成；Docker 镜像构建仍需单独执行。下一次升级时优先修改 `build-config.sh`，然后按本备忘录检查上游补丁锚点和主题兼容性。
+如果任一补丁或主题步骤失败，应先查看失败文件的实际内容，再调整脚本锚点或主题兼容性。不要跳过失败步骤继续构建。

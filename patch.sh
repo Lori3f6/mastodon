@@ -7,8 +7,8 @@ PROJECT_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
 MASTODON_FOLDER="$PROJECT_ROOT/mastodon_source"
 
-# Helper function to perform safe replacement
-# Usage: safe_replace <search> <replace> <file>
+# Replace one literal string and fail if the target is absent.
+# Usage: safe_replace <literal_search> <literal_replacement> <file>
 safe_replace() {
   local search="$1"
   local replace="$2"
@@ -19,9 +19,8 @@ safe_replace() {
     exit 1
   fi
 
-  # Check if the search pattern exists in the file
+  # Accept an already applied replacement so the script remains idempotent.
   if ! grep -qF "$search" "$file"; then
-    # If the search pattern doesn't exist, check if it has already been replaced
     if grep -qF "$replace" "$file"; then
       echo "Info: '$search' already replaced with '$replace' in $file"
       return 0
@@ -31,7 +30,7 @@ safe_replace() {
     fi
   fi
 
-  # Execute the replacement using portable awk
+  # Use Awk substring functions for a literal replacement.
   local file_tmp="${file}.tmp"
   if ! awk -v search="$search" -v replace="$replace" '
     {
@@ -52,43 +51,21 @@ safe_replace() {
   echo "Success: Patched $file"
 }
 
-# ref: https://github.com/wxwmoe/mastodon
-# content length limit 500 -> 2600:
+# Increase the post length limit.
 safe_replace "MAX_CHARS = 500" "MAX_CHARS = 2600" "$MASTODON_FOLDER/app/validators/status_length_validator.rb"
 
-# Frontend character check will read the value defined in mastodon/app/serializers/rest/instance_serializer.rb
-# which will read value from validators (for example status_length_validator) 
-# please see the references below:
-# ref1: https://github.com/mastodon/mastodon/pull/28928
-# ref2: https://github.com/mastodon/mastodon/pull/30091
-# So these frontend patch are not needed now.
-# sed -i "s|length(fulltext) > 500|length(fulltext) > 2600|" mastodon_source/app/javascript/mastodon/features/compose/components/compose_form.jsx
-# sed -i "s|CharacterCounter max={500}|CharacterCounter max={2600}|" mastodon_source/app/javascript/mastodon/features/compose/components/compose_form.jsx
-
-# For attachment resizing, it has been removed from client side.
-# Mastodon v4.2.0 has changed the media size limit to a relatively adequate limit as:
-#   - pixels 2_073_600 (1920x1080px) -> 8_294_400 (3840x2160px)
-#   - IMAGE_LIMIT 10 -> 16 MB
-#   - VIDEO_LIMIT 40 -> 99 MB
-# So it may not need a patch.
-# ref: https://github.com/mastodon/mastodon/commit/9bda93374093c738f1007922b2e8df58043c718f (#23726)
-
-# Edit 2024/12/15: we may still need to increase the limitation for image uploading
+# Increase the image upload limit.
 safe_replace "IMAGE_LIMIT = 16" "IMAGE_LIMIT = 48" "$MASTODON_FOLDER/app/models/media_attachment.rb"
 
-# Poll options limit 4 -> 8:
-# the same as the max chars:
-# ref: https://github.com/mastodon/mastodon/pull/29490
-# sed -i "s|options.size >= 4|options.size >= 8|" mastodon_source/app/javascript/mastodon/features/compose/components/poll_form.jsx
-
+# Increase the poll option limit.
 safe_replace "MAX_OPTIONS      = 4" "MAX_OPTIONS      = 8" "$MASTODON_FOLDER/app/validators/poll_options_validator.rb"
 
-# Dockerfile adjustments
+# Add build metadata to the Dockerfile.
 dockerfile_metadata="ARG MASTODON_VERSION_METADATA=\"${CUSTOM_BUILD_METADATA}\"
 ENV GITHUB_REPOSITORY=\"${DOCKER_IMAGE_REPOSITORY}\""
 safe_replace 'ARG MASTODON_VERSION_METADATA=""' "$dockerfile_metadata" "$MASTODON_FOLDER/Dockerfile"
 
-# Apply themes
+# Run each theme integration script.
 for f in "$PROJECT_ROOT"/themes/*.sh; do
   bash "$f"
 done

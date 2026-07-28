@@ -1,68 +1,85 @@
-# Agent Development & Customization Guide (AGENTS.md)
+# 项目开发指南
 
-This document is designed for AI code agents (like future developer assistants) to understand the project architecture, engineering guidelines, parameters, and design preferences.
+本文说明项目结构、脚本约束和版本更新时必须保持的行为。
 
----
+## 项目结构
 
-## 1. Project Overview & Architecture
+本项目从 Mastodon 源码生成自定义 Docker 镜像。版本和镜像配置集中在 `build-config.sh`。
 
-This repository manages a patching and customization pipeline for building custom Mastodon Docker images.
-*   **Target Mastodon Version**: configured in `build-config.sh`
-*   **Custom Build Metadata suffix**: configured in `build-config.sh`
-*   **Docker Registry Repo**: configured in `build-config.sh`
+| 文件 | 作用 |
+|---|---|
+| `setup.sh` | 清理生成目录，克隆指定 Mastodon tag，并调用 `patch.sh`。 |
+| `patch.sh` | 修改 Mastodon 后端限制、写入 Dockerfile 元数据，并执行主题脚本。 |
+| `build-config.sh` | 定义 Mastodon、主题、镜像和构建元数据。 |
+| `themes/utils.sh` | 提供安全替换、主题注册和本地化注入函数。 |
+| `themes/bird-ui.sh` | 集成 Bird UI 的三个主题入口。 |
+| `themes/tangerine-ui.sh` | 集成 Tangerine Neue 的五个主题入口。 |
+| `VERSION_UPGRADE.md` | 提供版本更新流程和检查表。 |
 
-### File Map
-*   **setup.sh** (project root): Entrance script. Performs clean-room setup (deletes previous outputs/clones, prepares `tmp/`), clones official Mastodon repository at the specified branch/tag, and delegates to `patch.sh`.
-*   **patch.sh** (project root): Controls core parameter modifications and executes theme hooks in `themes/`.
-*   **build-config.sh** (project root): Single source of truth for Mastodon, theme, image, and build metadata versions.
-*   **themes/utils.sh**: Central utility script housing portable shell helper functions (safe replacement, idempotent theme registration, and smart locale injection).
-*   **themes/bird-ui.sh**: Integrates Mastodon Bird UI theme (with variants: Auto, Accessible, Accessible Plus).
-*   **themes/tangerine-ui.sh**: Integrates Tangerine Neue theme (with variants: Default, Purple, Cherry, Lagoon, Granite/岩灰).
+`mastodon_source/` 和 `tmp/` 是脚本生成的目录，不应直接修改。
 
----
+## 脚本约束
 
-## 2. Core Coding Rules & Project Preferences
+### 运行时依赖
 
-Future agents working on this repository must strictly adhere to these rules:
+脚本不能引入 Node.js、Python 或 Ruby 作为额外运行时。文本处理使用 Bash、Awk、grep 等已有工具，源码和主题下载使用项目已有的命令。
 
-### A. Zero External Dependencies in Scripting
-*   **Rule**: Never introduce Node.js, Python, or Ruby dependencies within the setup/patch pipeline.
-*   **Rationale**: The build agent (e.g. minimal runner, Docker build daemon) may not have these runtimes installed.
-*   **Solution**: Rely exclusively on POSIX standard tools like `bash`, `awk`, and `grep`.
+### 字面量替换
 
-### B. Avoid Raw `sed` (No Silent Failures)
-*   **Rule**: Never write raw `sed -i` commands. Use `safe_replace` (defined in `patch.sh` and `themes/utils.sh`).
-*   **Rationale**: Raw `sed` fails silently if the match pattern changes in upstream Mastodon releases. This leads to broken builds going unnoticed.
-*   **Implementation**: `safe_replace` checks if the search pattern exists. If it doesn't, it checks if the replacement has already been applied (idempotence check for local dry-runs). If neither matches, it prints a diagnostic error and terminates the script (`exit 1`) to fail the build immediately.
+所有文件替换都必须使用项目中的 `safe_replace`：
 
-### C. Pure POSIX `awk` String Replacements
-*   **Rule**: Perform all replacements using `awk` substring substitution instead of regex.
-*   **Rationale**: Avoids escape character bugs (e.g. escaping newlines, slashes, pipes) and ensures GNU/BSD/BusyBox compatibility.
-*   **Helper Signature**: `safe_replace <literal_search_string> <literal_replacement_string> <file_path>`
+```bash
+safe_replace <literal_search_string> <literal_replacement_string> <file_path>
+```
 
-### D. Smart Locales Injection
-*   **Rule**: Localized translations must be injected using `add_locale_translation` helper.
-*   **Rationale**: In Mastodon 4.6.0+, theme locale keys under `themes:` are optional. If a locale file (like `zh-HK.yml`) lacks the `themes:` block, raw appends will fail.
-*   **Solution**: The helper dynamically checks for `  themes:` (indented by 2 spaces). If missing, it locates the top-level locale key (e.g. `zh-HK:`) and initializes the block before adding the keys.
+不要使用原始 `sed -i`。`safe_replace` 必须：
 
----
+1. 检查目标文件存在。
+2. 用字面量搜索确认原始文本存在。
+3. 在原始文本不存在但替换文本已存在时返回成功，以支持重复执行。
+4. 在两者都不存在时终止脚本。
+5. 使用 Awk 的 `index`、`substr` 和 `length` 完成替换。
 
-## 3. Specifications of Custom Patches
+### 本地化注入
 
-When upgrading Mastodon versions, verify that these specific constants and lines are successfully patched:
+主题名称必须通过 `add_locale_translation` 注入。该函数需要支持两种 locale 文件：
 
-| Custom Patch Goal | Target File | Search Pattern | Replacement Pattern |
+- 已有缩进为两个空格的 `themes:` 块。
+- 没有 `themes:` 块，只有顶层 locale key 的文件。
+
+函数必须检查重复 key，避免重复写入。
+
+## 自定义补丁
+
+升级 Mastodon 后，确认以下锚点和目标值仍适用于目标版本：
+
+| 目的 | 文件 | 原始锚点 | 目标值 |
 |---|---|---|---|
-| **Max Post Character Limit** | `app/validators/status_length_validator.rb` | `MAX_CHARS = 500` | `MAX_CHARS = 2600` |
-| **Max Upload Image Limit** | `app/models/media_attachment.rb` | `IMAGE_LIMIT = 16` | `IMAGE_LIMIT = 48` |
-| **Max Poll Options Limit** | `app/validators/poll_options_validator.rb` | `MAX_OPTIONS      = 4` | `MAX_OPTIONS      = 8` |
-| **Version metadata** | `Dockerfile` | `ARG MASTODON_VERSION_METADATA=""` | Generated from `CUSTOM_BUILD_METADATA` and `DOCKER_IMAGE_REPOSITORY` in `build-config.sh` |
+| 帖子长度 | `app/validators/status_length_validator.rb` | `MAX_CHARS = 500` | `MAX_CHARS = 2600` |
+| 图片上传大小 | `app/models/media_attachment.rb` | `IMAGE_LIMIT = 16` | `IMAGE_LIMIT = 48` |
+| 投票选项数量 | `app/validators/poll_options_validator.rb` | `MAX_OPTIONS      = 4` | `MAX_OPTIONS      = 8` |
+| Docker 构建元数据 | `Dockerfile` | `ARG MASTODON_VERSION_METADATA=""` | 由 `CUSTOM_BUILD_METADATA` 和 `DOCKER_IMAGE_REPOSITORY` 生成 |
 
----
+如果上游源码改变了锚点，先检查目标文件，再修改 `patch.sh`。不要修改生成目录来绕过失败。
 
-## 4. Theme & Localisation Matrix
+## 主题和语言
 
-All themes must support and translate correctly across five locales: English (`en`), Finnish (`fi`), Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`), Hong Kong Chinese (`zh-HK`), and Japanese (`ja`).
+主题脚本必须注册以下入口：
 
-### Localisation Registry Preference
-*   **Tangerine Granite Variant**: Translates as **`岩灰`** in all Chinese locales (`zh-CN`, `zh-TW`, `zh-HK`) and **`グラナイト`** in Japanese (`ja`).
+- Bird UI：Auto、Accessible、Accessible Plus。
+- Tangerine Neue：Default、Purple、Cherry、Lagoon、Granite。
+
+所有主题名称都要注入以下六个语言文件：
+
+`en.yml`、`fi.yml`、`zh-CN.yml`、`zh-TW.yml`、`zh-HK.yml`、`ja.yml`。
+
+Tangerine Granite 在三个中文语言文件中使用“岩灰”，在日文文件中使用“グラナイト”。
+
+## 版本更新
+
+1. 在 `build-config.sh` 修改版本变量。
+2. 使用 `bash ./setup.sh` 重新生成源码。
+3. 检查补丁锚点、主题入口和本地化 key。
+4. 运行 Bash 语法检查、差异检查和 Docker 构建。
+
+详细步骤见 [VERSION_UPGRADE.md](VERSION_UPGRADE.md)。

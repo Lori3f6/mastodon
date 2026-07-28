@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 
-# Single source of truth for source, theme, and image versions.
-# Keep this file limited to shell-compatible variable assignments so it can be
-# sourced by every build script without external runtimes.
+# Shared source, theme, image, and build metadata settings.
+# Keep this file limited to shell-compatible variable assignments.
 
 MASTODON_VERSION="4.6.4"
 MASTODON_TAG="v${MASTODON_VERSION}"

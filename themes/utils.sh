@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-# Shared utility functions for theme setup scripts
+# Shared functions for theme setup scripts.
 
 THEMES_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 PROJECT_ROOT="$(CDPATH= cd -- "$THEMES_DIR/.." && pwd)"
 . "$PROJECT_ROOT/build-config.sh"
 
-# Download a file and verify it's not empty
+# Download a file and verify that it is not empty.
 # Usage: download_file <url> <dest_path>
 download_file() {
   local url="$1"
@@ -26,7 +26,7 @@ download_file() {
   fi
 }
 
-# Safe string replacement in a file
+# Replace one literal string in a file and fail if the target is absent.
 # Usage: safe_replace <search> <replace> <file>
 safe_replace() {
   local search="$1"
@@ -48,7 +48,7 @@ safe_replace() {
     fi
   fi
 
-  # Execute the replacement using portable awk
+  # Use Awk substring functions instead of regular-expression replacement.
   local file_tmp="${file}.tmp"
   if ! awk -v search="$search" -v replace="$replace" '
     {
@@ -69,7 +69,7 @@ safe_replace() {
   echo "Success: Replaced '$search' with '$replace' in $file"
 }
 
-# Register a theme in themes.yml
+# Register a theme in themes.yml if it is not already present.
 # Usage: register_theme <theme_key> <theme_path> <themes_yml_file>
 register_theme() {
   local key="$1"
@@ -89,7 +89,7 @@ register_theme() {
   fi
 }
 
-# Add locale translations after the 'themes:' block or top-level locale root
+# Add locale translations under an existing or newly created themes: block.
 # Usage: add_locale_translation <file> <check_key> <lines_to_insert>
 add_locale_translation() {
   local file="$1"
