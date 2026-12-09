@@ -1,6 +1,6 @@
 #!/bin/bash
 # Integrate Mastodon Bird UI.
-# Source: https://github.com/ronilaukkarinen/mastodon-bird-ui
+# Source: https://github.com/rollecode/mastodon-bird-ui
 
 # Load shared functions and build configuration.
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -15,7 +15,7 @@ bird_ui_dir="$styles_dir/mastodon-bird-ui"
 
 # Fetch the repository before checking out the configured tag.
 rm -rf "$repo_folder"
-if ! git clone -b main https://github.com/ronilaukkarinen/mastodon-bird-ui.git "$repo_folder"; then
+if ! git clone -b main https://github.com/rollecode/mastodon-bird-ui.git "$repo_folder"; then
   echo "Error: Failed to clone Mastodon Bird UI!" >&2
   exit 1
 fi
@@ -26,32 +26,24 @@ if ! (cd "$repo_folder" && git checkout "$BIRD_UI_VERSION"); then
 fi
 
 # Copy the styles into the Mastodon source tree.
+rm -rf "$bird_ui_dir"
 mkdir -p "$bird_ui_dir"
-if ! cp -rv "$repo_folder"/src/* "$bird_ui_dir"/; then
-  echo "Error: Failed to copy Bird UI styles!" >&2
+if ! cp -v "$repo_folder/src/_index.scss" "$bird_ui_dir/"; then
+  echo "Error: Failed to copy Bird UI _index.scss!" >&2
   exit 1
 fi
 
-# Create the module entry point expected by the theme imports.
-cat > "$bird_ui_dir/mastodon-bird-ui.scss" << 'EOF'
-@use "index";
-EOF
+for dir in components micro-interactions variables variants; do
+  if ! cp -rv "$repo_folder/src/$dir" "$bird_ui_dir/"; then
+    echo "Error: Failed to copy Bird UI $dir directory!" >&2
+    exit 1
+  fi
+done
 
 # Create the three theme entry points.
 cat > "$styles_dir/mastodon-bird-ui-auto.scss" << 'EOF'
 @use 'application';
 @use 'mastodon-bird-ui';
-@use 'mastodon-bird-ui/variables/light-mixin' as light;
-
-[data-color-scheme="light"] {
-  @include light.tokens;
-}
-
-@media (prefers-color-scheme: light) {
-  html:not([data-color-scheme]) {
-    @include light.tokens;
-  }
-}
 EOF
 
 cat > "$styles_dir/mastodon-bird-ui-accessible.scss" << 'EOF'
